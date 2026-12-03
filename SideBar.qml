@@ -1,47 +1,31 @@
 import QtQuick
 import Quickshell
-import Quickshell.Io
+import Quickshell.Wayland
 import Quickshell.Services.Pipewire
 import Quickshell.Services.UPower
 
-// Origin Shell: side bar (top right)
-// Clock, date, wifi, volume, battery and the control centre arrow.
+// Origin Shell: side bar (top right) + the control centre that opens from it
 PanelWindow {
     id: root
 
-    // Opens the control centre later; for now it only turns the arrow
-    property bool expanded: false
-
-    // A full-height strip on the right edge, so tiled windows keep clear of it.
-    // Only the bar itself takes clicks (see mask); the rest of the strip is see-through.
+    // The window covers the whole screen but is see-through and click-through:
+    // closed  -> only the bar takes clicks
+    // open    -> the whole screen does, so a click outside closes the control centre
     anchors { top: true; right: true; bottom: true }
-    implicitWidth: Theme.barWidth + Theme.edge
-    exclusiveZone: Theme.barWidth + Theme.edge
+    implicitWidth: screen ? screen.width : 1280
+    exclusiveZone: Theme.barWidth + Theme.edge   // tiled windows keep clear of the bar
     color: "transparent"
-    mask: Region { item: bar }
+    mask: Region { item: ShellState.ccOpen ? catcher : bar }
+
+    WlrLayershell.namespace: "origin-sidebar"
+    // Take the keyboard only while open, so Esc can close it
+    WlrLayershell.keyboardFocus: ShellState.ccOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     // ---------- Data ----------
 
     SystemClock {
         id: clock
         precision: SystemClock.Minutes
-    }
-
-    // Wifi: is any wireless network card connected? Checked every 10 seconds.
-    property bool wifiUp: false
-    Process {
-        id: wifiCheck
-        command: ["sh", "-c", "for i in /sys/class/net/*; do [ -d \"$i/wireless\" ] && cat \"$i/operstate\"; done"]
-        stdout: StdioCollector {
-            onStreamFinished: root.wifiUp = text.indexOf("up") !== -1
-        }
-    }
-    Timer {
-        interval: 10000
-        running: true
-        repeat: true
-        triggeredOnStart: true
-        onTriggered: wifiCheck.running = true
     }
 
     // Volume (PipeWire)
@@ -55,6 +39,30 @@ PanelWindow {
     readonly property int batteryPct: hasBattery
         ? Math.round(battery.percentage <= 1 ? battery.percentage * 100 : battery.percentage) : 0
     readonly property bool charging: hasBattery && battery.state === UPowerDeviceState.Charging
+
+    // ---------- Click outside / Esc closes the control centre ----------
+
+    MouseArea {
+        id: catcher
+        anchors.fill: parent
+        enabled: ShellState.ccOpen
+        onClicked: ShellState.ccOpen = false
+    }
+
+    Item {
+        anchors.fill: parent
+        focus: true
+        Keys.onEscapePressed: ShellState.ccOpen = false
+    }
+
+    // ---------- Control centre (sits under the bar, grows to the left) ----------
+
+    ControlCentre {
+        anchors.top: parent.top
+        anchors.topMargin: Theme.edge
+        anchors.right: parent.right
+        anchors.rightMargin: Theme.edge
+    }
 
     // ---------- Pieces ----------
 
@@ -87,7 +95,7 @@ PanelWindow {
         width: Theme.barWidth
         height: column.implicitHeight + 22 + 14
         radius: Theme.radiusPanel
-        color: mouse.containsMouse ? Theme.surfaceRaised : Theme.surface
+        color: mouse.containsMouse && !ShellState.ccOpen ? Theme.surfaceRaised : Theme.surface
         Behavior on color { ColorAnimation { duration: Theme.durFast } }
 
         // Press feedback: shrink a little
@@ -109,7 +117,7 @@ PanelWindow {
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
-            onClicked: root.expanded = !root.expanded
+            onClicked: ShellState.ccOpen = !ShellState.ccOpen
             // Scroll on the bar to change the volume
             onWheel: (wheel) => {
                 if (!root.sink || !root.sink.audio) return
@@ -148,8 +156,8 @@ PanelWindow {
             }
 
             BarIcon {
-                source: Qt.resolvedUrl(root.wifiUp ? "icons/wifi.svg" : "icons/wifi-off.svg")
-                dim: !root.wifiUp
+                source: Qt.resolvedUrl(ShellState.wifiUp ? "icons/wifi.svg" : "icons/wifi-off.svg")
+                dim: !ShellState.wifiUp
             }
 
             BarIcon {
@@ -172,7 +180,9 @@ PanelWindow {
                     width: 30
                     height: 17
                     radius: 5
-                    color: root.charging ? Theme.cGreen : (root.batteryPct <= 15 ? Theme.danger : Theme.text)
+                    color: root.charging ? Theme.cGreen
+                         : ShellState.batterySaver ? Theme.cAmber
+                         : root.batteryPct <= 15 ? Theme.danger : Theme.text
                     Behavior on color { ColorAnimation { duration: Theme.dur } }
                     Text {
                         anchors.centerIn: parent
@@ -190,7 +200,7 @@ PanelWindow {
                 source: Qt.resolvedUrl("icons/chevron.svg")
                 size: 18
                 dim: true
-                rotation: root.expanded ? 90 : 0
+                rotation: ShellState.ccOpen ? 90 : 0
                 Behavior on rotation { NumberAnimation { duration: Theme.dur; easing.type: Easing.OutBack } }
             }
         }

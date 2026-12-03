@@ -10,8 +10,8 @@ Singleton {
     readonly property color surface: "#0B1F19"        // bar, dock, panels, windows
     readonly property color surfaceRaised: "#18302A"  // tiles, toggles (off), inputs
     readonly property color surfaceHover: "#22403A"   // hover on raised things
-    readonly property color accentText: "#06140F"     // text/icons on the accent
-    readonly property color onAccent: "#06140F"       // text/icons on the accent
+    readonly property color accent: "#7FB5AE"         // toggle on, selection
+    readonly property color accentText: "#06140F"     // text/icons on the accent (never name a property on + Capital: QML reads it as a signal)
     readonly property color text: "#EEF3F1"
     readonly property color textDim: "#93A9A2"
     readonly property color danger: "#E5484D"          // close button, low battery
@@ -48,4 +48,5 @@ Singleton {
     readonly property int durFast: 140
     readonly property int dur: 260
     readonly property int durSlow: 420
+    readonly property int stagger: 16                 // delay between items appearing in a group
 }
